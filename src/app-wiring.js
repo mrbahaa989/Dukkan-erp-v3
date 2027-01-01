@@ -12,6 +12,7 @@ import { getRatingStats } from './commerce.js';
 import { isGeminiConfigured } from './gemini.js';
 import { DEFAULT_RECEIPT_TEMPLATE } from './growth-suite.js';
 import { writeSnapshot, listSnapshots } from './backups-helper.js';
+import { getCountryProfile } from './country-compliance.js';
 
 export function createAppLimiters() {
   return {
@@ -208,6 +209,11 @@ export function buildBasicsPayload({ data, req, env, loyalty }) {
     phone: s.phone,
     address: s.address,
     taxId: s.taxId || '',
+    country: getCountryProfile(s.country, env).code,
+    dialCode: getCountryProfile(s.country, env).dialCode,
+    taxSystem: getCountryProfile(s.country, env).taxSystem,
+    currencyLabelAr: getCountryProfile(s.country, env).currencyLabelAr,
+    timezone: s.timezone || getCountryProfile(s.country, env).timeZone,
     currency: s.currency,
     deliveryFee: s.deliveryFee || 0,
     categories: s.categories,

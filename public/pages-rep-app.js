@@ -334,10 +334,10 @@
             <div class="rpa-meta">${state.activeShift ? H`<span class="rpa-shift-on">يوم العمل جارٍ منذ ${hm(state.activeShift.startedAt)}</span>` : 'خارج يوم العمل'} · ${navigator.onLine ? 'متصل' : 'أوفلاين'}</div>
           </div>
           <span class="spacer"></span>
-          ${state.allReps?.length > 1 ? H`<select id="switchRepSel" style="min-height:38px">${state.allReps.map((r) => H`<option value="${r.id}" ${r.id === rep.id ? 'selected' : ''}>${r.name}</option>`)}</select>` : ''}
-          <button class="btn sm ${state.activeShift ? '' : 'primary'}" type="button" id="shiftToggleBtn" style="min-height:40px">${state.activeShift ? 'أنهي اليوم' : 'ابدأ اليوم'}</button>
-          <button class="rpa-sos-btn" type="button" id="sosBtn">طوارئ</button>
-          <button class="btn sm" type="button" id="repRefreshBtn" style="min-height:40px">تحديث</button>
+          ${state.allReps?.length > 1 ? H`<select id="switchRepSel" style="min-height:44px">${state.allReps.map((r) => H`<option value="${r.id}" ${r.id === rep.id ? 'selected' : ''}>${r.name}</option>`)}</select>` : ''}
+          <button class="btn sm ${state.activeShift ? '' : 'primary'}" type="button" id="shiftToggleBtn" style="min-height:44px">${state.activeShift ? 'أنهي اليوم' : 'ابدأ اليوم'}</button>
+          <button class="rpa-sos-btn" type="button" id="sosBtn" style="min-height:44px">طوارئ</button>
+          <button class="btn sm" type="button" id="repRefreshBtn" style="min-height:44px">تحديث</button>
         </div>
 
         <nav class="rpa-tabs" role="tablist">
@@ -387,22 +387,11 @@
           <div class="rpa-sell-layout">
             <div class="stack" style="gap:10px">
               <div class="rpa-search-row">
-                <input id="repSearch" placeholder="ابحث باسم الصنف أو الباركود..." value="${searchTerm}">
-                ${searchTerm ? R('<button class="btn sm rpa-row-btn" type="button" id="clearRepSearch">مسح</button>') : ''}
-                <button class="btn sm rpa-row-btn" type="button" id="scanBcBtn">مسح باركود</button>
+                <input id="repSearch" type="search" placeholder="ابحث باسم الصنف أو الباركود..." value="${searchTerm}" style="min-height:44px">
+                <button class="btn sm rpa-row-btn" type="button" id="clearRepSearch" style="min-height:44px"${R(searchTerm ? '' : ' hidden')}>مسح</button>
+                <button class="btn sm rpa-row-btn" type="button" id="scanBcBtn" style="min-height:44px">مسح باركود</button>
               </div>
-              ${filtered.length ? H`<div class="rpa-grid">${filtered.slice(0, 40).map((p) => H`<div class="rpa-card">
-                <div class="row"><b>${p.name}</b><span class="spacer"></span><b class="mono">${num(p.price)}</b></div>
-                <div class="rpa-meta">المتاح بعهدتك: <b class="mono">${num(p.vanStock)}</b> ${p.unit}</div>
-                <div class="row" style="gap:6px;flex-wrap:wrap">
-                  <button class="btn sm primary rpa-row-btn" type="button" data-add-p="${p.id}" data-add-u="" ${p.vanStock <= 0 ? 'disabled' : ''}>+ ${p.unit}</button>
-                  ${(p.unitConversions || []).map((u) => H`<button class="btn sm rpa-row-btn" type="button" data-add-p="${p.id}" data-add-u="${u.name}" ${p.vanStock < u.factor ? 'disabled' : ''}>+ ${u.name} (${num(u.price)})</button>`)}
-                </div>
-              </div>`)}</div>` : H`<div class="card empty">
-                <b>${catalog.length ? 'لا توجد أصناف مطابقة للبحث' : 'لا توجد أصناف متاحة بعهدتك حاليًا'}</b>
-                <p class="small muted">${catalog.length ? 'جرّب اسمًا أو باركودًا مختلفًا أو امسح مربع البحث.' : 'يمكنك طلب بضاعة من تبويب «الطلبات» ليعتمدها صاحب المحل.'}</p>
-                ${searchTerm ? R('<button class="btn sm" type="button" id="emptyClearSearch">إظهار كل الأصناف</button>') : ''}
-              </div>`}
+              <div id="repProdList"></div>
             </div>
 
             <div class="card stack" style="gap:10px;margin-top:10px">
@@ -411,13 +400,13 @@
               ${cart.length ? cart.map((l, i) => H`<div class="rpa-cart-line">
                 <div><b>${l.name}</b><div class="rpa-meta">${l.unit} × <span class="mono">${num(l.price)}</span></div></div>
                 <div class="row" style="gap:4px">
-                  <input type="number" step="0.5" min="0.1" value="${l.qty}" data-cart-q="${i}" style="width:68px;min-height:40px">
-                  <button class="btn xs danger" type="button" data-cart-rm="${i}" style="min-height:40px">×</button>
+                  <input type="number" step="0.5" min="0.1" value="${l.qty}" data-cart-q="${i}" style="width:68px;min-height:44px">
+                  <button class="btn xs danger" type="button" data-cart-rm="${i}" style="min-height:44px;min-width:44px">×</button>
                 </div>
               </div>`) : R('<p class="rpa-meta">اختر أصنافًا من القائمة لإضافتها للفاتورة.</p>')}
               <div class="grid2" style="gap:8px">
                 <label class="field">الخصم (بحد ${num(rep.maxDiscountPercent)}%)<input id="sellDisc" type="number" step="0.01" min="0" value="${discountVal}"></label>
-                <label class="field">طريقة الدفع<select id="sellMethod"><option value="cash" ${payMethod === 'cash' ? 'selected' : ''}>نقدي</option><option value="wallet" ${payMethod === 'wallet' ? 'selected' : ''}>محفظة / تحويل</option><option value="credit" ${payMethod === 'credit' ? 'selected' : ''}>آجل (بموافقة المالك)</option></select></label>
+                <label class="field">طريقة الدفع<select id="sellMethod"><option value="cash" ${payMethod === 'cash' ? 'selected' : ''}>نقدي</option><option value="card" ${payMethod === 'card' ? 'selected' : ''}>بطاقة / مدى</option><option value="wallet" ${payMethod === 'wallet' ? 'selected' : ''}>محفظة إلكترونية</option><option value="transfer" ${payMethod === 'transfer' ? 'selected' : ''}>تحويل بنكي</option><option value="credit" ${payMethod === 'credit' ? 'selected' : ''}>آجل (بموافقة المالك)</option></select></label>
               </div>
               ${payMethod === 'credit' ? H`<label class="field">المدفوع مقدمًا (اختياري)<input id="sellPaid" type="number" step="0.01" min="0" value="${paidVal}" placeholder="0"></label>` : ''}
               ${discPct > rep.maxDiscountPercent ? H`<div class="rpa-warn">الخصم (${discPct}%) أعلى من الحد المسموح لك (${rep.maxDiscountPercent}%)</div>` : ''}
@@ -429,16 +418,40 @@
           </div>
         </div>`);
 
+        const prodListEl = body.querySelector('#repProdList');
+        const clrBtn = body.querySelector('#clearRepSearch');
+        const renderProdList = () => {
+          const qLow = String(searchTerm || '').trim().toLowerCase();
+          const list = catalog.filter((p) => !qLow || `${p.name || ''} ${p.barcode || ''} ${p.sku || ''}`.toLowerCase().includes(qLow));
+          if (clrBtn) clrBtn.hidden = !searchTerm;
+          setHtml(prodListEl, list.length ? H`<div class="rpa-grid">${list.slice(0, 40).map((p) => H`<div class="rpa-card">
+            <div class="row"><b>${p.name}</b><span class="spacer"></span><b class="mono">${num(p.price)}</b></div>
+            <div class="rpa-meta">المتاح بعهدتك: <b class="mono">${num(p.vanStock)}</b> ${p.unit}</div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <button class="btn sm primary rpa-row-btn" type="button" style="min-height:44px" data-add-p="${p.id}" data-add-u="" ${p.vanStock <= 0 ? 'disabled' : ''}>+ ${p.unit}</button>
+              ${(p.unitConversions || []).map((u) => H`<button class="btn sm rpa-row-btn" type="button" style="min-height:44px" data-add-p="${p.id}" data-add-u="${u.name}" ${p.vanStock < u.factor ? 'disabled' : ''}>+ ${u.name} (${num(u.price)})</button>`)}
+            </div>
+          </div>`)}</div>` : H`<div class="card empty">
+            <b>${catalog.length ? 'لا توجد أصناف مطابقة للبحث' : 'لا توجد أصناف متاحة بعهدتك حاليًا'}</b>
+            <p class="small muted">${catalog.length ? 'جرّب اسمًا أو باركودًا مختلفًا أو امسح مربع البحث.' : 'يمكنك طلب بضاعة من تبويب «الطلبات» ليعتمدها صاحب المحل.'}</p>
+            ${searchTerm ? R('<button class="btn sm" type="button" id="emptyClearSearch" style="min-height:44px">إظهار كل الأصناف</button>') : ''}
+          </div>`);
+          prodListEl.querySelectorAll('[data-add-p]').forEach((b) => (b.onclick = () => {
+            const prod = catalog.find((x) => x.id === b.dataset.addP);
+            if (prod) addToCart(prod, b.dataset.addU || null);
+          }));
+          const eClr = prodListEl.querySelector('#emptyClearSearch');
+          if (eClr) eClr.onclick = () => { searchTerm = ''; searchEl.value = ''; renderProdList(); searchEl.focus(); };
+        };
+        renderProdList();
+        let searchDebounce = null;
         const searchEl = body.querySelector('#repSearch');
         searchEl.oninput = (e) => {
-          const pos = e.target.selectionStart || 0;
           searchTerm = e.target.value;
-          paint();
-          const next = main.querySelector('#repSearch');
-          if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch { /* ignore */ } }
+          clearTimeout(searchDebounce);
+          searchDebounce = setTimeout(renderProdList, 90);
         };
-        const clrSearch = body.querySelector('#clearRepSearch') || body.querySelector('#emptyClearSearch');
-        if (clrSearch) clrSearch.onclick = () => { searchTerm = ''; paint(); main.querySelector('#repSearch')?.focus(); };
+        if (clrBtn) clrBtn.onclick = () => { searchTerm = ''; searchEl.value = ''; renderProdList(); searchEl.focus(); };
         body.querySelector('#scanBcBtn').onclick = async () => {
           const code = await native()?.scanBarcode?.();
           if (!code) return toast('لم يتم التقاط باركود');
@@ -448,7 +461,8 @@
             toast(`تمت إضافة: ${match.name}`);
           } else {
             searchTerm = code;
-            paint();
+            searchEl.value = code;
+            renderProdList();
             toast(`لم يُعثر على صنف بالباركود ${code}`);
           }
         };
@@ -456,10 +470,7 @@
         body.querySelector('#sellDisc').onchange = (e) => { discountVal = Number(e.target.value) || 0; paint(); };
         body.querySelector('#sellMethod').onchange = (e) => { payMethod = e.target.value; paint(); };
         const paidEl = body.querySelector('#sellPaid'); if (paidEl) paidEl.oninput = (e) => { paidVal = e.target.value; };
-        body.querySelectorAll('[data-add-p]').forEach((b) => (b.onclick = () => {
-          const prod = catalog.find((x) => x.id === b.dataset.addP);
-          if (prod) addToCart(prod, b.dataset.addU || null);
-        }));
+        void filtered;
         body.querySelectorAll('[data-cart-q]').forEach((inp) => (inp.onchange = () => {
           const v = Number(inp.value);
           if (v > 0) cart[Number(inp.dataset.cartQ)].qty = v;

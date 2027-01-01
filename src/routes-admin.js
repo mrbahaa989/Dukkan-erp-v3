@@ -18,6 +18,7 @@ import { buildEscPosTestTicket } from './escpos.js';
 import { round2 } from './money.js';
 import { createAdminSyncHandlers } from './routes-admin-sync.js';
 import { createAdminBackupHandlers } from './routes-admin-backups.js';
+import { COUNTRY_PROFILES } from './country-compliance.js';
 
 export function createAdminHandlers(ctx) {
   const {
@@ -528,6 +529,11 @@ export function createAdminHandlers(ctx) {
         'storefrontTitle',
       ];
       for (const k of strKeys) if (typeof b[k] === 'string') s[k] = clean(b[k], 100);
+      if (typeof b.country === 'string') {
+        const cc = b.country.trim().toUpperCase();
+        if (!COUNTRY_PROFILES[cc]) return send(res, 400, { error: 'رمز الدولة غير مدعوم' });
+        s.country = cc;
+      }
       if (
         typeof b.businessType === 'string' &&
         [

@@ -44,8 +44,11 @@
 
   function waPhone() {
     let p = String(state.catalog.phone || '').replace(/\D/g, '');
-    if (p.startsWith('0')) p = '20' + p.slice(1);
-    if (p.length === 10 && p.startsWith('1')) p = '20' + p;
+    const dc = String(state.catalog.dialCode || '20').replace(/\D/g, '') || '20';
+    if (p.startsWith('00')) p = p.slice(2);
+    else if (p.startsWith('0')) p = dc + p.slice(1);
+    else if (dc === '20' && p.length === 10 && p.startsWith('1')) p = '20' + p;
+    else if ((dc === '966' || dc === '971') && p.length === 9 && p.startsWith('5')) p = dc + p;
     return p;
   }
 
@@ -253,9 +256,11 @@
             <div class="prod-name" data-qv-prod="${p.id}">${p.name}</div>
             ${p.description ? H`<div class="prod-desc">${p.description}</div>` : ''}
             <div class="prod-price num">${fmt(p.price)} ${cur()}${p.originalPrice ? H` <s style="font-size:12px;color:var(--muted);font-weight:500">${fmt(p.originalPrice)}</s> <span class="status-badge ok">${t('storeClearance')} -${fmt(p.clearancePercent)}%</span>` : ''}</div>
-            ${p.stock !== undefined ? H`<div class="prod-stock num">${t('storeInStock')}: ${fmt(p.stock)} ${p.unit || ''}</div>` : ''}
+            ${p.stock !== undefined ? H`<div class="prod-stock num">${Number(p.stock) <= 0 ? (isEn() ? 'Out of stock' : 'نفدت الكمية مؤقتًا') : `${t('storeInStock')}: ${fmt(p.stock)} ${p.unit || ''}`}</div>` : ''}
             <div class="prod-actions">
-              <button class="btn btn-primary btn-sm" type="button" data-add-prod="${p.id}">${t('storeAddToCart')}</button>
+              ${p.stock !== undefined && Number(p.stock) <= 0 && !state.catalog.allowNegative
+                ? H`<button class="btn btn-sm" type="button" disabled>${isEn() ? 'Out of stock' : 'نفد المخزون'}</button>`
+                : H`<button class="btn btn-primary btn-sm" type="button" data-add-prod="${p.id}">${t('storeAddToCart')}</button>`}
               ${waSafe && waSafe !== '#' ? H`<a class="btn btn-soft btn-sm" href="${waSafe}" target="_blank" rel="noopener noreferrer">${t('storeWhatsapp')}</a>` : ''}
             </div>
           </div>
@@ -691,6 +696,11 @@
 
       const pmSel = $('#custPayMethod');
       if (pmSel) {
+        const isGcc = ['SA', 'AE', 'KW', 'QA', 'BH', 'OM'].includes(cat.country || '');
+        if (isGcc) {
+          const ipOpt = pmSel.querySelector('option[value="instapay"]');
+          if (ipOpt) ipOpt.textContent = isEn() ? 'Bank Transfer / STC Pay' : 'تحويل بنكي / STC Pay';
+        }
         if (cat.paymobEnabled && !pmSel.querySelector('option[value="paymob"]')) {
           const opt = document.createElement('option');
           opt.value = 'paymob';

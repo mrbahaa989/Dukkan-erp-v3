@@ -244,13 +244,58 @@
   P.warehouses = async function (main) {
     const [{ warehouses }, { transfers }, { products }] = await Promise.all([api('/api/warehouses').catch(() => ({ warehouses: [] })), api('/api/transfers').catch(() => ({ transfers: [] })), api('/api/products')]);
     const wn = (id) => warehouses.find((w) => w.id === id)?.name || '—';
+    const whStock = (pr, wid) => {
+      if (!pr) return 0;
+      if (pr.stocks && typeof pr.stocks === 'object' && Object.prototype.hasOwnProperty.call(pr.stocks, wid)) return Number(pr.stocks[wid] || 0);
+      return wid === warehouses[0]?.id ? Number(pr.stock || 0) : 0;
+    };
+    const whStats = (w) => {
+      let units = 0, skus = 0, low = 0, value = 0;
+      for (const p of products) {
+        const q = whStock(p, w.id);
+        units += q;
+        if (q > 0) skus += 1;
+        if (q <= (Number(p.minStock) || 0)) low += 1;
+        value += q * (Number(p.cost || p.price) || 0);
+      }
+      return { units: Math.round(units * 100) / 100, skus, low, value: Math.round(value * 100) / 100 };
+    };
     const stl = { in_transit: ['في الطريق', 'warn'], received: ['تم الاستلام', 'good'], rejected: ['مرفوض', 'bad'] };
-    setSafeHtml(main, safeHtml`<div class="page"><div class="page-head"><div><h1>المخازن والتحويلات</h1><p class="muted small" style="margin:0">لو عندك أكتر من مخزن أو فرع</p></div><button class="btn primary" id="nw" type="button">${rawHtml(icon('plus'))} مخزن جديد</button></div>
+    setSafeHtml(main, safeHtml`<div class="page"><div class="page-head"><div><h1>المخازن والتحويلات</h1><p class="muted small" style="margin:0">متابعة أرصدة الفروع والتحويل السريع بينها</p></div><button class="btn primary" id="nw" type="button">${rawHtml(icon('plus'))} مخزن جديد</button></div>
       ${rawHtml(help('إزاي أستخدم المخازن؟', ['أضف مخزن لكل فرع أو مستودع.', 'التحويل بينقل كمية من مخزن لمخزن، وتفضل «في الطريق» لحد ما المخزن المستلم يأكد الاستلام.']))}
-      <div class="grid3">${warehouses.length ? warehouses.map((w) => safeHtml`<div class="card"><b>${w.name}</b><div class="small muted">${w.code || ''}</div></div>`) : rawHtml(empty('مفيش مخازن', 'ضيف مخزن لتبدأ.'))}</div>
+      <div class="grid3">${warehouses.length ? warehouses.map((w) => { const st = whStats(w); return safeHtml`<div class="card stack" style="gap:6px"><div class="row" style="justify-content:space-between"><b>${w.name}</b><span class="small mono muted">${w.code || ''}</span></div><div class="small muted num">${num(st.units)} وحدة · ${num(st.skus)} صنف · قيمة ${money(st.value)}</div>${st.low ? safeHtml`<div class="xs" style="color:var(--warn)">${num(st.low)} صنف وصل للحد الأدنى</div>` : rawHtml('<div class="xs" style="color:var(--good)">المخزون متوازن</div>')}</div>`; }) : rawHtml(empty('مفيش مخازن', 'ضيف مخزن لتبدأ.'))}</div>
+      ${warehouses.length > 0 && products.length > 0 ? safeHtml`<section class="card stack" style="gap:10px"><div class="row" style="flex-wrap:wrap;gap:8px;justify-content:space-between"><h2 style="margin:0">أرصدة الأصناف عبر الفروع</h2><div class="row" style="gap:8px;flex-wrap:wrap"><input type="search" id="mxSearch" placeholder="بحث بالاسم أو الكود…" style="min-width:200px;min-height:38px"><label class="row small" style="gap:6px;cursor:pointer"><input type="checkbox" id="mxLow"> نواقص فقط</label></div></div><div class="table-wrap" id="mxBody"></div></section>` : ''}
       ${warehouses.length > 1 ? safeHtml`<form class="card stack" id="tf"><h2>تحويل مخزني جديد</h2><div class="grid2"><label class="field">من<select name="from">${warehouses.map((w) => safeHtml`<option value="${w.id}">${w.name}</option>`)}</select></label><label class="field">إلى<select name="to">${warehouses.map((w, i) => safeHtml`<option value="${w.id}"${rawHtml(i === 1 ? ' selected' : '')}>${w.name}</option>`)}</select></label></div><div class="grid2"><label class="field">الصنف<select name="p">${products.map((p) => safeHtml`<option value="${p.id}">${p.name}</option>`)}</select></label><label class="field">الكمية<input name="q" type="number" min="0.001" step="any" required></label></div><div class="notice small" id="tf-preview"></div><div class="err" id="perr"></div><button class="btn primary" id="tf-submit" type="submit" style="justify-self:start">إنشاء التحويل</button></form>` : ''}
       ${transfers.length ? safeHtml`<div class="table-wrap"><table><thead><tr><th>#</th><th>من</th><th>إلى</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>${transfers.map((t) => safeHtml`<tr><td class="mono">${t.no}</td><td>${wn(t.fromWarehouseId)}</td><td>${wn(t.toWarehouseId)}</td><td class="small">${(t.items || []).map((i) => `${i.name || products.find((p) => p.id === i.productId)?.name || ''} × ${num(i.qty)}`).join('، ')}</td><td><span class="pill ${stl[t.status]?.[1] || ''}">${stl[t.status]?.[0] || t.status}</span></td><td class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm" data-pr="${t.id}" type="button">${rawHtml(icon('print'))} سند</button>${t.status === 'in_transit' ? safeHtml`<button class="btn sm primary" data-rc="${t.id}" type="button">استلام</button>${DK.owner() ? safeHtml`<button class="btn sm danger" data-rj="${t.id}" type="button">رفض</button>` : ''}` : ''}</td></tr>`)}</tbody></table></div>` : ''}</div>`);
     const reload = () => P.warehouses(main);
+    const drawMatrix = () => {
+      const box = $('#mxBody', main);
+      if (!box) return;
+      const q = ($('#mxSearch', main)?.value || '').trim().toLowerCase();
+      const onlyLow = Boolean($('#mxLow', main)?.checked);
+      const list = products.filter((p) => {
+        if (q && !`${p.name || ''} ${p.sku || ''} ${p.barcode || ''}`.toLowerCase().includes(q)) return false;
+        if (onlyLow && !warehouses.some((w) => whStock(p, w.id) <= (Number(p.minStock) || 0))) return false;
+        return true;
+      }).slice(0, 60);
+      if (!list.length) { setSafeHtml(box, rawHtml('<p class="small muted" style="margin:6px 0">لا توجد أصناف مطابقة.</p>')); return; }
+      setSafeHtml(box, safeHtml`<table style="min-width:0"><thead><tr><th>الصنف</th>${warehouses.map((w) => safeHtml`<th>${w.name}</th>`)}<th>الإجمالي</th>${warehouses.length > 1 ? rawHtml('<th></th>') : ''}</tr></thead><tbody>${list.map((p) => {
+        const vals = warehouses.map((w) => whStock(p, w.id));
+        const tot = Math.round(vals.reduce((a, v) => a + v, 0) * 100) / 100;
+        const minS = Number(p.minStock) || 0;
+        return safeHtml`<tr><td><b>${p.name}</b><div class="xs mono muted">${p.sku || p.barcode || ''}</div></td>${vals.map((v) => safeHtml`<td class="num"${rawHtml(v <= minS ? ' style="color:var(--bad);font-weight:700"' : '')}>${num(v)}</td>`)}<td class="num"><b>${num(tot)}</b></td>${warehouses.length > 1 ? safeHtml`<td><button class="btn xs soft" type="button" data-qtf="${p.id}">تحويل</button></td>` : ''}</tr>`;
+      })}</tbody></table>`);
+      $$('[data-qtf]', box).forEach((btn) => (btn.onclick = () => {
+        const tf = $('#tf', main); if (!tf) return;
+        tf.p.value = btn.dataset.qtf;
+        tf.dispatchEvent(new Event('change'));
+        tf.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        tf.q?.focus();
+      }));
+    };
+    if ($('#mxSearch', main)) $('#mxSearch', main).oninput = drawMatrix;
+    if ($('#mxLow', main)) $('#mxLow', main).onchange = drawMatrix;
+    drawMatrix();
     $$('[data-pr]', main).forEach((b) => {
       b.onclick = () => {
         const t = transfers.find((x) => x.id === b.dataset.pr);

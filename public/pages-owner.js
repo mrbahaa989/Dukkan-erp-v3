@@ -84,10 +84,11 @@
     }
 
     setHtml(main, R(DK.skeleton(5)));
-    const [health, licRes, integrity] = await Promise.all([
+    const [health, licRes, integrity, integRes] = await Promise.all([
       api('/api/ops/health').catch(() => null),
       api('/api/license').catch(() => null),
       api('/api/command/integrity').catch(() => null),
+      api('/api/commercial/integrations').catch(() => null),
     ]);
 
     const B = DK.B || {};
@@ -98,6 +99,10 @@
     const backupText = health?.lastBackupAt
       ? `${String(health.lastBackupAt).slice(0, 10)}`
       : 'لا توجد نسخ بعد';
+    const intItems = Array.isArray(integRes?.items) ? integRes.items : [];
+    const intReady = intItems.filter((x) => x.status === 'ready').length;
+    const marketLabels = { EG: 'مصر (ETA)', SA: 'السعودية (ZATCA)', AE: 'الإمارات (FTA)', KW: 'الكويت', QA: 'قطر', BH: 'البحرين', OM: 'عُمان' };
+    const marketLabel = marketLabels[B.country] || marketLabels.EG;
 
     setHtml(main, H`<div class="page stack-lg">
       <div class="page-head">
@@ -207,12 +212,16 @@
           </tbody>
         </table></div>
         <div class="row wrap small muted" style="gap:8px;align-items:center">
-          <span>حالة التكاملات الحالية:</span>
+          <span>السوق النشط: <b>${marketLabel}</b></span>
+          <span>·</span>
+          <span>حالة التكاملات: <b class="num">${intItems.length ? `${intReady}/${intItems.length} جاهزة` : '—'}</b></span>
+          <span>·</span>
           <span class="status-txt ${health?.etaConfigured ? 'good' : 'warn'}">${health?.etaConfigured ? 'الضرائب مهيّأة' : 'الضرائب غير مضبوطة'}</span>
           <span>·</span>
           <span class="status-txt ${health?.whatsappConfigured ? 'good' : 'warn'}">${health?.whatsappConfigured ? 'واتساب مهيّأ' : 'واتساب غير مضبوط'}</span>
           <span>·</span>
           <span class="status-txt ${health?.geminiConfigured ? 'good' : 'warn'}">${health?.geminiConfigured ? 'الذكاء الاصطناعي مهيّأ' : 'الذكاء الاصطناعي غير مضبوط'}</span>
+          <a class="btn xs soft" href="#launch" style="margin-inline-start:auto">مركز الإعداد والربط</a>
         </div>
       </section>
     </div>`);

@@ -7,6 +7,7 @@ import { send, sendFile, serveStatic, securityHeaders, PUBLIC_DIR, API_CSP } fro
 import { round2 } from './money.js';
 import { decorateProductPricing } from './growth-suite.js';
 import { getPaymobConfig } from './saas-paymob.js';
+import { getCountryProfile } from './country-compliance.js';
 
 const DIST_PUBLIC_DIR = path.resolve(PUBLIC_DIR, '..', 'dist', 'public');
 
@@ -143,8 +144,10 @@ export function createPublicCatalogHandler({ data, env, catalogIndex }) {
   return function handlePublicCatalog(req, res, method) {
     const paymobEnabled = getPaymobConfig(env).configured;
     const showStock = Boolean(data.settings.storefrontShowStock);
+    const allowNegative = Boolean(data.settings.allowNegative);
+    const cp = getCountryProfile(data.settings.country, env);
     const ver = showStock ? catalogIndex.getVersion() : catalogIndex.getCatalogVersion();
-    const cacheKey = `${ver}:${paymobEnabled ? 1 : 0}:${showStock ? 1 : 0}`;
+    const cacheKey = `${ver}:${paymobEnabled ? 1 : 0}:${showStock ? 1 : 0}:${allowNegative ? 1 : 0}:${cp.code}`;
     if (!cache || cache.key !== cacheKey) {
       const phone = String(data.settings.whatsappNumber || data.settings.phone || '').replace(/[^0-9]/g, '');
       const products =
@@ -178,7 +181,10 @@ export function createPublicCatalogHandler({ data, env, catalogIndex }) {
         brandColor: /^#[0-9a-fA-F]{6}$/.test(data.settings.brandColor || '') ? data.settings.brandColor : '#059669',
         title: data.settings.storefrontTitle || 'منتجاتنا',
         description: data.settings.storefrontDescription || 'تصفح المنتجات واطلب مباشرة بضغطة واحدة',
-        currency: data.settings.currency || 'جنيه',
+        currency: data.settings.currency || cp.currencyLabelAr || 'جنيه',
+        country: cp.code,
+        dialCode: cp.dialCode,
+        allowNegative,
         deliveryFee: data.settings.deliveryFee || 0,
         deliveryZones,
         paymentHint: String(data.settings.receiptTemplate?.paymentHint || ''),

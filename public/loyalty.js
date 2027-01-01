@@ -59,14 +59,14 @@
     }
     $('#tierBadge').textContent = `الفئة: ${card.tier || 'برونزي'}`;
     $('#pointsCount').textContent = fmtNum(card.points);
-    $('#pointsValue').textContent = `${fmtNum(card.pointsValue)} ${currency || 'جنيه'}`;
+    $('#pointsValue').textContent = `${fmtNum(card.pointsValue)} ${currency || ''}`.trim();
     $('#visitsCount').textContent = fmtNum(card.visits);
 
     const pct = Math.max(0, Math.min(100, Number(card.progress) || 0));
     $('#progressPct').textContent = `${pct}%`;
     $('#progressFill').style.width = `${pct}%`;
     $('#progressLabel').textContent =
-      card.tier === 'ذهبي' ? 'وصلت لأعلى فئة عضوية!' : `التقدم نحو الفئة التالية (${fmtNum(card.nextGoal)} ${currency || 'جنيه'})`;
+      card.tier === 'ذهبي' ? 'وصلت لأعلى فئة عضوية!' : `التقدم نحو الفئة التالية (${fmtNum(card.nextGoal)} ${currency || ''})`.replace(/\s+\)/, ')');
 
     if (disabledHint) {
       disabledHint.style.display = loyaltyEnabled === false ? 'block' : 'none';

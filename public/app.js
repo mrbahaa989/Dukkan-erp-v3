@@ -72,7 +72,7 @@
   const money = (n) => `${num(n)} <span class="small muted">${esc(B?.currency || '')}</span>`;
   const owner = () => B?.role === 'owner';
   const can = (perm) => owner() || (B?.perms || []).includes(perm);
-  const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = '20' + d.slice(1); return d ? `https://wa.me/${d}${text ? '?text=' + encodeURIComponent(text) : ''}` : ''; };
+  const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); const dc = String(B?.dialCode || '20').replace(/\D/g, '') || '20'; if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = dc + d.slice(1); return d ? `https://wa.me/${d}${text ? '?text=' + encodeURIComponent(text) : ''}` : ''; };
   function beep(ok) { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(); o.frequency.value = ok ? 1200 : 300; o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.08); } catch { /* no audio */ } }
 
   function dialog(html, wide) {

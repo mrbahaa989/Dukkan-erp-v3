@@ -88,6 +88,7 @@ export function defaultData(lang = 'ar') {
       phone: '',
       address: '',
       lang,
+      country: '',
       currency: lang === 'ar' ? 'جنيه' : 'USD',
       timezone: '',
       taxRate: 0,

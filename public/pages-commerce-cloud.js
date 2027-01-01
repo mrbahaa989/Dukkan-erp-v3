@@ -42,13 +42,15 @@
   };
 
   P.campaigns = async function (main) {
-    const [{ campaigns, segments }, { coupons }, { leads }, ratings] = await Promise.all([
+    const [{ campaigns, segments }, { coupons }, { leads }, ratings, opsHealth] = await Promise.all([
       api('/api/campaigns'),
       api('/api/coupons'),
       api('/api/leads'),
       api('/api/ratings'),
+      api('/api/ops/health').catch(() => null),
     ]);
     const newLeads = leads.filter((l) => l.status === 'new').length;
+    const waReady = Boolean(opsHealth?.whatsappConfigured);
 
     setHtml(
       main,
@@ -59,6 +61,10 @@
           <p class="muted small" style="margin:0">حملات ذكية لاسترجاع العملاء الخاملين ومكافأة VIP، مع متابعة طلبات صفحة الهبوط وتقييمات الإيصالات.</p>
         </div>
         <button class="btn primary" id="new-camp" type="button">${R(icon('plus'))} حملة واتساب جديدة</button>
+      </div>
+      <div class="notice ${waReady ? 'good' : 'small'} row wrap" style="justify-content:space-between;gap:8px;align-items:center">
+        <span>${waReady ? 'WhatsApp Cloud API مهيّأ وجاهز للإرسال والمتابعة عبر صندوق الرسائل.' : 'وضع الإرسال الحالي: روابط واتساب المباشرة (wa.me). لربط WhatsApp Cloud API الرسمي اضبط مفاتيح Meta على الخادم.'}</span>
+        <a class="btn xs soft" href="/inbox" target="_blank" rel="noopener">صندوق الرسائل</a>
       </div>
       <div class="grid4">
         <div class="kpi accent"><span class="lbl2">العملاء الخاملين</span><span class="val">${num(segments.inactive || 0)}</span><span class="sub">فرصة استرجاع</span></div>

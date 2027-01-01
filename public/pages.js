@@ -77,9 +77,13 @@
       return;
     }
     setHtml(main, R(`<div class="page stack"><div class="skel" style="height:44px;width:45%"></div><div class="grid4">${'<div class="skel" style="height:98px"></div>'.repeat(4)}</div><div class="skel" style="height:240px"></div></div>`));
-    let d, ov;
+    let d, ov, br;
     try {
-      [d, ov] = await Promise.all([api('/api/books/dashboard'), api('/api/overview').catch(() => null)]);
+      [d, ov, br] = await Promise.all([
+        api('/api/books/dashboard'),
+        api('/api/overview').catch(() => null),
+        api('/api/branches/summary').catch(() => null),
+      ]);
     } catch (err) {
       setHtml(main, H`<div class="page">${R(empty('تعذر تحميل لوحة الرئيسية', esc(bodyErr(err)), '<button class="btn primary" id="rfErr" type="button" style="margin-top:8px">إعادة المحاولة</button>'))}</div>`);
       $('#rfErr', main).onclick = () => P.home(main);
@@ -95,6 +99,11 @@
     ];
     const showSteps = d.productsCount === 0 || d.salesCount === 0;
     const isFood = ['restaurant', 'cafe'].includes(bt);
+    const todayNet = Number(d.today.netRevenue ?? d.today.total) || 0;
+    const todayMargin = todayNet > 0 ? Math.round((Number(d.today.profit || 0) / todayNet) * 1000) / 10 : 0;
+    const monthNet = Number(d.month.netRevenue ?? d.month.revenue) || 0;
+    const monthMargin = monthNet > 0 ? Math.round((Number(d.month.grossProfit || 0) / monthNet) * 1000) / 10 : 0;
+    const branches = Array.isArray(br?.branches) ? br.branches : [];
 
     setHtml(main, H`<div class="page stack-lg">
       <div class="page-head">
@@ -122,16 +131,16 @@
       </div></section>
       ${d.alerts.length ? H`<section class="stack">${d.alerts.map((a) => H`<a class="alert ${a.level}" href="${DK.safeUrl ? DK.safeUrl(a.href) : a.href}">${a.text}</a>`)}</section>` : R(`<div class="notice good">كل المؤشرات مطمئنة ولا توجد تنبيهات عاجلة حاليًا.</div>`)}
       <div class="grid4">
-        <div class="kpi accent"><span class="lbl2">مبيعات اليوم (شامل الضريبة)</span><span class="val">${R(money(d.today.grossTotal ?? d.today.total))}</span><span class="sub">صافي ${R(money(d.today.netRevenue ?? d.today.total))} · ضريبة ${R(money(d.today.vatTotal || 0))}<br>${num(d.today.count)} فاتورة · ربح ${R(money(d.today.profit))}</span></div>
+        <div class="kpi accent"><span class="lbl2">مبيعات اليوم (شامل الضريبة)</span><span class="val">${R(money(d.today.grossTotal ?? d.today.total))}</span><span class="sub">صافي ${R(money(d.today.netRevenue ?? d.today.total))} · ضريبة ${R(money(d.today.vatTotal || 0))}<br>${num(d.today.count)} فاتورة · ربح ${R(money(d.today.profit))}${todayNet > 0 ? ` · هامش ${num(todayMargin)}%` : ''}</span></div>
         <div class="kpi"><span class="lbl2">نقدية الخزنة</span><span class="val">${R(money(d.cash))}</span><span class="sub">بنك ومحافظ: ${R(money(d.bank))}</span></div>
         <a class="kpi" href="#customers?segment=${encodeURIComponent('مديون')}"><span class="lbl2">مستحقات لك عند العملاء</span><span class="val">${R(money(d.receivables))}</span><span class="sub">عرض المديونين والتحصيل</span></a>
         <a class="kpi" href="#campaigns"><span class="lbl2">تقييم الخدمة</span><span class="val">${ov?.ratings?.count ? `${num(ov.ratings.avg)} / 5` : '—'}</span><span class="sub">${ov?.ratings?.count ? `${num(ov.ratings.count)} تقييم من الإيصال` : 'تبدأ مع الإيصال الرقمي'}</span></a>
       </div>
       <div class="grid4">
-        <div class="kpi ${d.month.netIncome >= 0 ? 'good' : 'bad'}"><span class="lbl2">صافي ربح الشهر</span><span class="val">${R(money(d.month.netIncome))}</span><span class="sub">بعد المصروفات</span></div>
-        <div class="kpi"><span class="lbl2">مبيعات الشهر (شامل الضريبة)</span><span class="val">${R(money(d.month.grossTotal ?? d.month.revenue))}</span><span class="sub">صافي ${R(money(d.month.netRevenue ?? d.month.revenue))} · ضريبة ${R(money(d.month.vatTotal || 0))}<br>مجمل الربح ${R(money(d.month.grossProfit))}</span></div>
+        <a class="kpi ${d.month.netIncome >= 0 ? 'good' : 'bad'}" href="#profit"><span class="lbl2">صافي ربح الشهر</span><span class="val">${R(money(d.month.netIncome))}</span><span class="sub">بعد المصروفات · عرض تقرير الأرباح</span></a>
+        <div class="kpi"><span class="lbl2">مبيعات الشهر (شامل الضريبة)</span><span class="val">${R(money(d.month.grossTotal ?? d.month.revenue))}</span><span class="sub">صافي ${R(money(d.month.netRevenue ?? d.month.revenue))} · ضريبة ${R(money(d.month.vatTotal || 0))}<br>مجمل الربح ${R(money(d.month.grossProfit))}${monthNet > 0 ? ` · هامش ${num(monthMargin)}%` : ''}</span></div>
         <a class="kpi" href="#po"><span class="lbl2">أوامر شراء مفتوحة</span><span class="val">${num(ov?.openPoCount || 0)}</span><span class="sub">مستحق للموردين: ${num(d.payables)}</span></a>
-        <a class="kpi" href="#products"><span class="lbl2">قيمة المخزون</span><span class="val">${R(money(d.inventoryValue))}</span><span class="sub">${d.lowStock ? `${num(d.lowStock)} صنف قرب النفاد` : 'المخزون متوازن'}</span></a>
+        <a class="kpi" href="#warehouses"><span class="lbl2">قيمة المخزون</span><span class="val">${R(money(d.inventoryValue))}</span><span class="sub">${d.lowStock ? `${num(d.lowStock)} صنف قرب النفاد` : 'المخزون متوازن'}${branches.length > 1 ? ` · ${num(branches.length)} فروع` : ''}</span></a>
       </div>
       <section class="card stack" style="min-width:0;max-width:100%">
         <div class="row wrap" style="gap:10px;align-items:center;justify-content:space-between">
@@ -151,6 +160,7 @@
         </div>
         ${R(buildSvgChart(chartSeries))}
       </section>
+      ${branches.length > 1 ? H`<section class="card stack" style="min-width:0;max-width:100%"><div class="row wrap" style="justify-content:space-between;align-items:center"><h2 style="margin:0">أداء الفروع والمخازن</h2><a class="btn sm soft" href="#warehouses">إدارة المخازن والتحويلات</a></div><div class="table-wrap"><table style="min-width:0"><thead><tr><th>الفرع</th><th>المبيعات</th><th>الربح</th><th>الهامش</th><th>الفواتير</th><th>نواقص</th></tr></thead><tbody>${branches.map((b) => H`<tr><td><b>${b.name}</b></td><td class="num">${R(money(b.revenue))}</td><td class="num">${R(money(b.profit))}</td><td class="num">${num(b.marginPct)}%</td><td class="num">${num(b.salesCount)}</td><td class="num"${R(b.lowStockCount ? ' style="color:var(--bad);font-weight:700"' : '')}>${num(b.lowStockCount)}</td></tr>`)}</tbody></table></div></section>` : ''}
       <div class="grid2">
         <section class="card"><h2>الأكثر مبيعًا هذا الشهر</h2>${d.topProducts.length ? H`<div class="list">${d.topProducts.map((p, i) => H`<div><span class="rank-num ${i < 3 ? 'top' : ''}">${i + 1}</span><span class="grow">${p.name}</span><span class="xs muted num">${num(p.qty)}</span><b class="num">${num(p.revenue)}</b></div>`)}</div>` : R('<p class="muted small">لا توجد مبيعات مسجلة هذا الشهر.</p>')}</section>
         <section class="card"><h2>أكبر مديونيات العملاء</h2>${d.topDebtors.length ? H`<div class="list">${d.topDebtors.map((r) => H`<div data-debtor="${r.id}" style="cursor:pointer"><span class="grow"><b>${r.name}</b>${r.d30 + r.d60 + r.d90 > 0 ? R(' <span class="status-txt warn">· متأخر</span>') : ''}</span><b class="num">${num(r.balance)}</b><button class="btn xs soft" data-collect="${r.id}" type="button">تحصيل</button></div>`)}</div>` : R('<p class="muted small">لا توجد مديونيات متأخرة.</p>')}</section>

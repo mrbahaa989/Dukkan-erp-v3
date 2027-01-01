@@ -25,8 +25,8 @@
   // ------------------------------------------------------------------ Barcode & Shelf-Tag Label Studio
   P.openLabelStudio = function (preselectProductId = '') {
     const products = Array.isArray(DK.catalog) ? DK.catalog.filter((p) => p && (p.barcode || p.sku)) : [];
-    const curName = (DK.basics && DK.basics.currency) || (isEn() ? 'EGP' : 'جنيه');
-    const bizName = (DK.basics && DK.basics.businessName) || 'Dukkan';
+    const curName = (DK.B && DK.B.currency) || (isEn() ? 'EGP' : 'ج.م');
+    const bizName = (DK.B && DK.B.businessName) || 'Dukkan';
 
     const d = dialog(`<div class="stack" id="lblStudio" style="max-width:680px;gap:12px">
       <div class="row">
@@ -126,18 +126,35 @@
     };
   };
 
+  const COUNTRY_PRESETS = {
+    EG: { label: 'مصر (Egypt)', currency: 'ج.م', taxRate: 14, timezone: 'Africa/Cairo', phoneEx: '2010xxxxxxxx', taxHint: 'ETA' },
+    SA: { label: 'السعودية (Saudi Arabia)', currency: 'ر.س', taxRate: 15, timezone: 'Asia/Riyadh', phoneEx: '9665xxxxxxxx', taxHint: 'ZATCA' },
+    AE: { label: 'الإمارات (UAE)', currency: 'د.إ', taxRate: 5, timezone: 'Asia/Dubai', phoneEx: '9715xxxxxxxx', taxHint: 'FTA' },
+    KW: { label: 'الكويت (Kuwait)', currency: 'د.ك', taxRate: 0, timezone: 'Asia/Kuwait', phoneEx: '965xxxxxxxx', taxHint: 'GCC' },
+    QA: { label: 'قطر (Qatar)', currency: 'ر.ق', taxRate: 0, timezone: 'Asia/Qatar', phoneEx: '974xxxxxxxx', taxHint: 'GCC' },
+    BH: { label: 'البحرين (Bahrain)', currency: 'د.ب', taxRate: 10, timezone: 'Asia/Bahrain', phoneEx: '973xxxxxxxx', taxHint: 'GCC' },
+    OM: { label: 'عُمان (Oman)', currency: 'ر.ع', taxRate: 5, timezone: 'Asia/Muscat', phoneEx: '968xxxxxxxx', taxHint: 'GCC' },
+  };
+
+  async function refreshBasics() {
+    try { DK.B = await api('/api/basics'); } catch { /* ignore */ }
+  }
+
   // ------------------------------------------------------------------ 5-Step Merchant Onboarding Wizard
   P.openOnboardingWizard = function (startStep = 0) {
-    const b = DK.basics || {};
+    const b = DK.B || {};
     let step = Math.min(4, Math.max(0, startStep));
+    const initCountry = COUNTRY_PRESETS[b.country] ? b.country : 'EG';
     const state = {
+      country: initCountry,
       businessName: b.businessName || '',
       phone: b.phone || '',
       address: b.address || '',
       businessType: b.businessType || 'general',
       brandColor: b.brandColor || '#059669',
-      currency: b.currency || (isEn() ? 'EGP' : 'جنيه'),
-      taxRate: Number(b.taxRate || 0),
+      currency: b.currency || COUNTRY_PRESETS[initCountry].currency,
+      taxRate: b.taxRate != null ? Number(b.taxRate) : COUNTRY_PRESETS[initCountry].taxRate,
+      timezone: b.timezone || COUNTRY_PRESETS[initCountry].timezone,
       taxIncluded: b.taxIncluded !== false,
       warehouseName: L('المخزن الرئيسي', 'Main Warehouse'),
       sampleProductName: '',
@@ -190,7 +207,7 @@
         setHtml(body, H`
           <label class="field">${L('اسم المتجر أو النشاط', 'Store / Business name')}<input id="wName" maxlength="100" required value="${state.businessName}" placeholder="${L('مثال: ماركت النور', 'e.g. Noor Market')}"></label>
           <div class="grid2" style="gap:10px">
-            <label class="field">${L('رقم الهاتف / واتساب', 'Phone / WhatsApp')}<input id="wPhone" maxlength="30" class="ltr" value="${state.phone}" placeholder="2010xxxxxxxx"></label>
+            <label class="field">${L('رقم الهاتف / واتساب', 'Phone / WhatsApp')}<input id="wPhone" maxlength="30" class="ltr" value="${state.phone}" placeholder="${(COUNTRY_PRESETS[state.country] || COUNTRY_PRESETS.EG).phoneEx}"></label>
             <label class="field">${L('نوع النشاط', 'Business type')}
               <select id="wType">
                 <option value="general" ${R(state.businessType === 'general' ? 'selected' : '')}>${L('عام / تجزئة', 'General retail')}</option>
@@ -208,9 +225,15 @@
           </div>`);
       } else if (step === 1) {
         setHtml(body, H`
-          <div class="grid2" style="gap:10px">
-            <label class="field">${L('العملة', 'Currency')}<input id="wCur" maxlength="16" value="${state.currency}" placeholder="EGP / جنيه"></label>
-            <label class="field">${L('نسبة ضريبة القيمة المضافة %', 'VAT tax rate %')}<input id="wTax" type="number" min="0" max="50" step="0.5" value="${state.taxRate}"></label>
+          <label class="field">${L('الدولة / السوق (يضبط العملة والضريبة والمنطقة الزمنية تلقائيًا)', 'Country / Market (auto-fills currency, VAT & timezone)')}
+            <select id="wCountry">
+              ${Object.entries(COUNTRY_PRESETS).map(([code, p]) => H`<option value="${code}" ${R(state.country === code ? 'selected' : '')}>${p.label} — ${p.currency} · VAT ${p.taxRate}%</option>`)}
+            </select>
+          </label>
+          <div class="grid3" style="gap:10px">
+            <label class="field">${L('العملة', 'Currency')}<input id="wCur" maxlength="16" value="${state.currency}" placeholder="ج.م / ر.س / د.إ"></label>
+            <label class="field">${L('ضريبة القيمة المضافة %', 'VAT rate %')}<input id="wTax" type="number" min="0" max="50" step="0.5" value="${state.taxRate}"></label>
+            <label class="field">${L('المنطقة الزمنية', 'Timezone')}<input id="wTz" class="ltr" maxlength="60" value="${state.timezone}"></label>
           </div>
           <label class="row small" style="gap:8px;cursor:pointer">
             <input type="checkbox" id="wTaxInc" ${R(state.taxIncluded ? 'checked' : '')}>
@@ -218,6 +241,15 @@
           </label>
           <label class="field">${L('اسم المخزن / الفرع الرئيسي', 'Main warehouse / branch name')}<input id="wWh" maxlength="80" value="${state.warehouseName}"></label>
           <p class="small muted" style="margin:0">${L('يمكنك إضافة فروع ومخازن أخرى لاحقًا من شاشة «المخازن والتحويلات».', 'You can add more branches and warehouses anytime from Warehouses & Transfers.')}</p>`);
+        $('#wCountry', d).onchange = () => {
+          const code = $('#wCountry', d).value;
+          const preset = COUNTRY_PRESETS[code];
+          if (!preset) return;
+          state.country = code;
+          $('#wCur', d).value = preset.currency;
+          $('#wTax', d).value = String(preset.taxRate);
+          $('#wTz', d).value = preset.timezone;
+        };
       } else if (step === 2) {
         setHtml(body, H`
           <p class="small muted" style="margin:0">${L('اختر أسرع طريقة لملء الكتالوج الآن (لديك حاليًا', 'Choose the fastest way to populate your catalog (currently')} <b class="num">${(DK.catalog || []).length}</b> ${L('صنف):', 'items):')}</p>
@@ -237,7 +269,7 @@
           try {
             const res = await api('/api/demo/load', { method: 'POST', body: { profile } });
             toast(L(`تم تحميل ${res.products || ''} صنف تجريبي ✓`, `Loaded ${res.products || ''} sample items ✓`));
-            if (typeof DK.refreshBasics === 'function') await DK.refreshBasics();
+            await refreshBasics();
           } catch (e) { $('#onbErr', d).textContent = e.message; }
         };
         $('#wDemoSuper', d).onclick = () => loadDemo('supermarket');
@@ -274,12 +306,25 @@
             <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
               <a class="btn soft" href="/store" target="_blank" rel="noopener">${L('معاينة المتجر الإلكتروني', 'Preview Storefront')}</a>
               <button class="btn" type="button" id="wCopyStore">${L('نسخ رابط المتجر', 'Copy Store URL')}</button>
+              <a class="btn" href="#launch" id="wGoLaunch">${L('فحص التكاملات والإطلاق', 'Check Integrations')}</a>
             </div>
             <code class="ltr small muted">${storeUrl}</code>
-          </div>`);
+          </div>
+          <div id="wIntBox" class="small muted" style="text-align:center">${L('جاري فحص جاهزية الربط لمصر والخليج…', 'Checking Egypt & Gulf integration readiness…')}</div>`);
         $('#wCopyStore', d).onclick = async () => {
           try { await navigator.clipboard.writeText(storeUrl); toast(L('تم نسخ الرابط ✓', 'URL copied ✓')); } catch { toast(storeUrl); }
         };
+        $('#wGoLaunch', d).onclick = () => { try { localStorage.setItem(DONE_KEY, '1'); } catch { /* ignore */ } d.close(); };
+        api('/api/commercial/integrations').then((r) => {
+          const box = $('#wIntBox', d);
+          if (!box) return;
+          const items = Array.isArray(r.items) ? r.items : [];
+          const ready = items.filter((x) => x.status === 'ready').length;
+          box.textContent = L(
+            `جاهزية الربط الخارجي: ${ready} من ${items.length} خدمة مُعدّة (يمكنك إكمالها في أي وقت من مركز الإطلاق).`,
+            `Integration readiness: ${ready}/${items.length} services configured (complete anytime in Launch Center).`
+          );
+        }).catch(() => { const box = $('#wIntBox', d); if (box) box.textContent = ''; });
       }
     }
 
@@ -297,17 +342,21 @@
         }
         await api('/api/settings', {
           method: 'PUT',
-          body: { businessName: state.businessName, phone: state.phone, businessType: state.businessType, address: state.address, brandColor: state.brandColor },
+          body: { settings: { businessName: state.businessName, phone: state.phone, businessType: state.businessType, address: state.address, brandColor: state.brandColor } },
         });
+        await refreshBasics();
       } else if (step === 1) {
+        state.country = $('#wCountry', d).value || state.country;
         state.currency = $('#wCur', d).value.trim() || state.currency;
         state.taxRate = Math.max(0, Math.min(50, Number($('#wTax', d).value || 0)));
+        state.timezone = ($('#wTz', d).value || '').trim() || state.timezone;
         state.taxIncluded = $('#wTaxInc', d).checked;
         state.warehouseName = $('#wWh', d).value.trim() || state.warehouseName;
         await api('/api/settings', {
           method: 'PUT',
-          body: { currency: state.currency, taxRate: state.taxRate, taxIncluded: state.taxIncluded },
+          body: { settings: { country: state.country, currency: state.currency, taxRate: state.taxRate, timezone: state.timezone, taxIncluded: state.taxIncluded } },
         });
+        await refreshBasics();
         if (state.warehouseName) {
           const whRes = await api('/api/warehouses').catch(() => ({ warehouses: [] }));
           const list = Array.isArray(whRes.warehouses) ? whRes.warehouses : [];
@@ -363,8 +412,8 @@
   setTimeout(() => {
     try {
       if (localStorage.getItem(DONE_KEY) === '1') return;
-      if (!DK.basics || DK.basics.role !== 'owner') return;
-      if ((DK.catalog || []).length > 0 || (DK.basics.businessName || '').trim()) return;
+      if (!DK.B || DK.B.role !== 'owner') return;
+      if ((DK.catalog || []).length > 0 || (DK.B.businessName || '').trim()) return;
       P.openOnboardingWizard(0);
     } catch { /* ignore */ }
   }, 1800);

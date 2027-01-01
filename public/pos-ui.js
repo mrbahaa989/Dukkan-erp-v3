@@ -7,11 +7,13 @@
   let bundles = [], prodIndex = [], bundleIndex = [];
   let cart = [], disc = 0, down = 0, rp = 0, couponCode = '', couponDiscount = 0;
   let payMethod = 'cash', cat = '', cust = null, lastTot = { total: 0 };
-  let splitRows = { cash: 0, instapay: 0, wallet: 0, card: 0, credit: 0 };
+  let splitRows = { cash: 0, instapay: 0, wallet: 0, card: 0, transfer: 0, credit: 0 };
   let stream = null, scanTimer = null, quoteCtrl = null, searchTimer = null;
   let activeIdx = -1, submitting = false, cartClientId = '';
   let warehouses = [], activeWhId = '';
   const stockOf = (pr) => (activeWhId && pr?.stocks && Object.prototype.hasOwnProperty.call(pr.stocks, activeWhId) ? Number(pr.stocks[activeWhId]) || 0 : Number(pr?.stock) || 0);
+  const whStockOf = (pr, wid) => (pr?.stocks && Object.prototype.hasOwnProperty.call(pr.stocks, wid) ? Number(pr.stocks[wid]) || 0 : wid === warehouses[0]?.id ? Number(pr?.stock) || 0 : 0);
+  const isGcc = () => ['SA', 'AE', 'KW', 'QA', 'BH', 'OM'].includes(DK.B?.country || '');
 
   const ensureClientId = () => {
     if (!cartClientId) {
@@ -22,7 +24,7 @@
   const resetCartState = () => {
     cart = []; disc = 0; down = 0; rp = 0; couponCode = ''; couponDiscount = 0;
     payMethod = 'cash'; cust = null; cartClientId = '';
-    splitRows = { cash: 0, instapay: 0, wallet: 0, card: 0, credit: 0 };
+    splitRows = { cash: 0, instapay: 0, wallet: 0, card: 0, transfer: 0, credit: 0 };
   };
   const announce = (msg) => { const el = $('#posLive'); if (el) el.textContent = msg; };
 
@@ -99,7 +101,7 @@
         cart = [];
         for (const it of fq.items) {
           const pr = DK.catalog.find((x) => x.id === it.productId);
-          if (pr) cart.push({ productId: pr.id, name: pr.name, price: it.price, qty: it.qty, stock: pr.stock, unit: pr.unit });
+          if (pr) cart.push({ productId: pr.id, name: pr.name, price: it.price, qty: it.qty, stock: stockOf(pr), unit: pr.unit });
         }
         disc = fq.discount || 0;
         if (fq.partyId) { const r = await api('/api/books/parties/' + fq.partyId).catch(() => null); if (r) cust = r.party; }
@@ -193,9 +195,16 @@
       setHtml(tilesEl, list.length ? html`${list.map((p) => {
         const st = stockOf(p);
         const imgU = p.imageUrl && window.safeUrl ? window.safeUrl(p.imageUrl) : p.imageUrl;
-        return html`<div class="tilew"><button ${raw(st <= 0 && !B.allowNegative ? 'disabled aria-disabled="true"' : '')} class="tile ${st <= 0 ? 'out' : ''}" type="button" role="option" aria-selected="false" data-p="${p.id}">${imgU && imgU !== '#' ? html`<img src="${imgU}" alt="" loading="lazy" style="width:100%;height:56px;object-fit:cover;border-radius:6px;margin-bottom:4px" />` : ''}<b>${p.name}</b><span class="pr num">${num(p.price)}${p.clearanceActive ? html` <span class="xs" style="color:var(--good)">-${p.clearancePercent}%</span>` : ''}</span>${p.originalPrice ? html`<s class="xs muted num">${num(p.originalPrice)}</s>` : ''}<span class="st ${p.low || (p.minStock > 0 && st <= p.minStock) ? 'low' : ''}">${st <= 0 ? 'خلص' : (p.low || (p.minStock > 0 && st <= p.minStock) ? 'قرب يخلص · ' : '') + t('stockLeft') + ' ' + num(st)}</span></button>${star(p)}</div>`;
+        return html`<div class="tilew"><button ${raw(st <= 0 && !B.allowNegative ? 'disabled aria-disabled="true"' : '')} class="tile ${st <= 0 ? 'out' : ''}" type="button" role="option" aria-selected="false" data-p="${p.id}">${imgU && imgU !== '#' ? html`<img src="${imgU}" alt="" loading="lazy" style="width:100%;height:56px;object-fit:cover;border-radius:6px;margin-bottom:4px" />` : ''}<b>${p.name}</b><span class="pr num">${num(p.price)}${p.clearanceActive ? html` <span class="xs" style="color:var(--good)">-${p.clearancePercent}%</span>` : ''}</span>${p.originalPrice ? html`<s class="xs muted num">${num(p.originalPrice)}</s>` : ''}<span class="st ${p.low || (p.minStock > 0 && st <= p.minStock) ? 'low' : ''}">${st <= 0 ? 'خلص' : (p.low || (p.minStock > 0 && st <= p.minStock) ? 'قرب يخلص · ' : '') + t('stockLeft') + ' ' + num(st)}</span></button>${star(p)}${warehouses.length > 1 ? html`<button class="btn xs ghost" type="button" data-whs="${p.id}" style="position:absolute;bottom:4px;inset-inline-start:4px;min-height:24px;padding:0 6px;font-size:.7rem" title="مخزون الفروع">الفروع</button>` : ''}</div>`;
       })}` : html`<div class="card empty" style="grid-column:1/-1"><b>${DK.catalog.length ? 'مفيش منتج بالاسم ده' : 'لسه مفيش منتجات'}</b>${raw(DK.catalog.length ? '' : owner() ? '<a class="btn primary" href="#products">ضيف أول منتج</a>' : 'اطلب من المالك يضيف المنتجات.')}</div>`);
 
+      $$('[data-whs]', tilesEl).forEach((b) => (b.onclick = (ev) => {
+        ev.stopPropagation();
+        const pr = DK.catalog.find((x) => x.id === b.dataset.whs); if (!pr) return;
+        const rows = warehouses.map((w) => `<tr><td>${esc(w.name)}${w.id === activeWhId ? ' <span class="xs muted">(الحالي)</span>' : ''}</td><td class="num"><b>${num(whStockOf(pr, w.id))}</b></td></tr>`).join('');
+        const totSt = warehouses.reduce((a, w) => a + whStockOf(pr, w.id), 0);
+        dialog(`<div class="stack"><div class="row"><h2 style="margin:0">مخزون الفروع — ${esc(pr.name)}</h2><span class="spacer"></span><button class="btn sm" data-close>إغلاق</button></div><table style="min-width:0"><thead><tr><th>الفرع / المخزن</th><th>الكمية المتاحة</th></tr></thead><tbody>${rows}<tr><th>إجمالي جميع الفروع</th><th class="num">${num(totSt)}</th></tr></tbody></table>${owner() ? '<div class="row"><a class="btn sm primary" href="#warehouses">طلب تحويل بين الفروع</a></div>' : ''}</div>`);
+      }));
       $$('[data-fav]', tilesEl).forEach((b) => (b.onclick = async () => {
         const pr = DK.catalog.find((x) => x.id === b.dataset.fav); if (!pr) return;
         try { await api(`/api/products/${pr.id}/fav`, { method: 'POST', body: { fav: !pr.fav } }); pr.fav = !pr.fav; DK.saveCatalogDeferred(DK.catalog); drawResults(); }
@@ -233,7 +242,15 @@
     };
 
     if ($('#posBranch')) $('#posBranch').onchange = (e) => {
-      activeWhId = e.target.value; window.DKSync?.setSelectedWarehouseId?.(activeWhId); drawResults(); toast('تم تبديل الفرع النشط');
+      activeWhId = e.target.value; window.DKSync?.setSelectedWarehouseId?.(activeWhId);
+      let shortCount = 0;
+      cart.forEach((l) => {
+        if (l.bundleId) return;
+        const pr = (DK.catalog || []).find((x) => x.id === l.productId);
+        if (pr) { l.stock = stockOf(pr); if (!B.allowNegative && l.qty > l.stock) shortCount++; }
+      });
+      drawResults(); drawCart();
+      toast(shortCount ? `تم تبديل الفرع — تنبيه: ${shortCount} صنف في السلة يتجاوز رصيد هذا الفرع` : 'تم تبديل الفرع النشط');
     };
     $('#cartbar').onclick = () => $('#cart').classList.add('open');
 
@@ -283,7 +300,7 @@
         cart = h.cart.map((x) => {
           const pr = (DK.catalog || []).find((c) => c.id === x.productId);
           if (!pr) { miss.push(x.name); return null; }
-          return { ...x, price: pr.price, stock: pr.stock };
+          return { ...x, price: pr.price, stock: stockOf(pr) };
         }).filter(Boolean);
         cust = h.cust; disc = h.disc || 0; down = 0; payMethod = 'cash'; cartClientId = '';
         if (cart.length) ensureClientId();
@@ -337,9 +354,9 @@
       <div class="row small"><label for="ds">${t('discount')}</label><span class="spacer"></span><input type="number" id="ds" min="0" step="any" value="${disc || ''}" style="width:105px;min-height:36px" /></div>
       ${tot.tax ? html`<div class="row small"><span>${t('tax')} ${B.taxIncluded ? '(مضمنة)' : ''}</span><span class="spacer"></span><span class="num">${num(tot.tax)}</span></div>` : ''}
       <div class="row"><b>${t('total')}</b><span class="spacer"></span><span class="total">${num(tot.total)}</span></div>
-      <div class="methods" style="flex-wrap:wrap">${[['cash', 'كاش'], ['card', 'كارت'], ['wallet', 'محفظة'], ['instapay', 'إنستاباي'], ['credit', 'آجل'], ['mixed', 'مختلط']].map(([m, l]) => html`<button class="btn sm" type="button" data-m="${m}" aria-pressed="${payMethod === m}">${l}</button>`)}</div>
+      <div class="methods" style="flex-wrap:wrap">${[['cash', 'كاش'], ['card', isGcc() ? 'بطاقة / مدى' : 'كارت'], ['wallet', 'محفظة'], ['instapay', isGcc() ? 'STC / سريع' : 'إنستاباي'], ['transfer', 'تحويل بنكي'], ['credit', 'آجل'], ['mixed', 'مختلط']].map(([m, l]) => html`<button class="btn sm" type="button" data-m="${m}" aria-pressed="${payMethod === m}">${l}</button>`)}</div>
       ${payMethod === 'cash' ? html`<div class="grid2"><label class="field xs">المبلغ المستلم<input type="number" id="rc" min="0" step="any" inputmode="decimal" style="min-height:40px" /></label><div class="field xs">الباقي للعميل<b id="chg" class="total" style="font-size:1.35rem">0</b></div></div><div class="quick-cash"><button type="button" data-qc="${tot.total}">بالضبط</button>${[50, 100, 200, 500, 1000].map((v) => html`<button type="button" data-qc="${v}">${v}</button>`)}</div>`
-        : payMethod === 'mixed' ? html`<div class="card stack" style="gap:6px;padding:10px;background:var(--bg)"><div class="xs muted">وزّع الإجمالي (<b class="num">${num(tot.total)}</b>) على أكثر من طريقة دفع:</div>${[['cash', 'كاش'], ['instapay', 'إنستاباي'], ['wallet', 'محفظة'], ['card', 'كارت'], ['credit', 'آجل (على العميل)']].map(([sm, sl]) => html`<div class="row xs" style="gap:6px"><span style="width:95px">${sl}</span><input type="number" min="0" step="any" inputmode="decimal" data-sp="${sm}" value="${splitRows[sm] || ''}" placeholder="0" style="flex:1;min-height:36px" /></div>`)}<div class="row xs" style="justify-content:space-between;padding-top:4px;border-top:1px dashed var(--line)"><span>المتبقي للتوزيع:</span><b id="sp-rem" class="num">0</b></div>${!cust ? html`<div class="xs muted">ملاحظة: الجزء الآجل يتطلب اختيار عميل أولًا.</div>` : ''}</div>`
+        : payMethod === 'mixed' ? html`<div class="card stack" style="gap:6px;padding:10px;background:var(--bg)"><div class="xs muted">وزّع الإجمالي (<b class="num">${num(tot.total)}</b>) على أكثر من طريقة دفع:</div>${[['cash', 'كاش'], ['instapay', isGcc() ? 'STC / سريع' : 'إنستاباي'], ['wallet', 'محفظة'], ['card', isGcc() ? 'بطاقة / مدى' : 'كارت'], ['transfer', 'تحويل بنكي'], ['credit', 'آجل (على العميل)']].map(([sm, sl]) => html`<div class="row xs" style="gap:6px"><span style="width:95px">${sl}</span><input type="number" min="0" step="any" inputmode="decimal" data-sp="${sm}" value="${splitRows[sm] || ''}" placeholder="0" style="flex:1;min-height:36px" /></div>`)}<div class="row xs" style="justify-content:space-between;padding-top:4px;border-top:1px dashed var(--line)"><span>المتبقي للتوزيع:</span><b id="sp-rem" class="num">0</b></div>${!cust ? html`<div class="xs muted">ملاحظة: الجزء الآجل يتطلب اختيار عميل أولًا.</div>` : ''}</div>`
         : credit ? html`<div class="grid2"><label class="field xs">دفعة مقدمة (اختياري)<input type="number" id="dp" min="0" step="any" inputmode="decimal" value="${down || ''}" style="min-height:40px" /></label><div class="field xs">على حساب العميل<b id="rem" class="total" style="font-size:1.35rem">${num(Math.max(0, tot.total - down))}</b></div></div>${cust ? '' : html`<p class="notice warn xs" style="margin:0">اختر العميل أولاً لتسجيل البيع الآجل على حسابه.</p>`}` : ''}
       <button class="btn primary pay" type="button" id="pay" ${raw(cart.length ? '' : 'disabled')}>${credit ? 'تسجيل بيع آجل' : payMethod === 'mixed' ? 'تأكيد الدفع المختلط' : 'تأكيد الدفع والطباعة'} · ${num(tot.total)}</button>`);
 
@@ -351,7 +368,7 @@
     $$('[data-q]', box).forEach((inp) => (inp.onchange = () => { const v = Number(inp.value); if (v <= 0) cart.splice(inp.dataset.q, 1); else cart[inp.dataset.q].qty = v; drawCart(); }));
     $$('[data-m]', box).forEach((b) => (b.onclick = () => {
       payMethod = b.dataset.m;
-      if (payMethod === 'mixed' && !Object.values(splitRows).some((v) => Number(v) > 0)) splitRows = { cash: tot.total, instapay: 0, wallet: 0, card: 0, credit: 0 };
+      if (payMethod === 'mixed' && !Object.values(splitRows).some((v) => Number(v) > 0)) splitRows = { cash: tot.total, instapay: 0, wallet: 0, card: 0, transfer: 0, credit: 0 };
       if (payMethod === 'credit' && !cust) window.DKP?.pickCustomer?.((c) => { cust = c; drawCart(); });
       drawCart();
     }));
