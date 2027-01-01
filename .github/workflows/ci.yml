@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=high
+
+      - name: Typecheck (including strict), ESLint & full format check
+        run: npm run lint && npm run format:check:all
+
+      - name: Verify deploy, backup, restore & signing scripts syntax
+        run: |
+          bash -n deploy/install.sh
+          bash -n deploy/backup-offsite.sh
+          node --check scripts/init-production-env.mjs
+          node --check scripts/production-preflight.mjs
+          node --check scripts/production-stack-preflight.mjs
+          node --check scripts/post-deploy-smoke.mjs
+          node --check scripts/go-live-audit.mjs
+          node --check scripts/restore-backup.mjs
+          node --check scripts/scheduled-backup.mjs
+          node --check scripts/prepare-signing.mjs
+          node scripts/prepare-signing.mjs --ci-check
+
+      - name: Generate Windows desktop icon asset
+        run: node desktop/scripts/make-ico.mjs
+
+      - name: Run unit, integration, stress & E2E flow tests with coverage
+        run: npm run test:coverage
+
+      - name: Run go-live packaging & disaster-recovery audit
+        run: npm run audit:golive
+
+      - name: Build
+        run: npm run build
+
+  postgres-smoke:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dukkan_test
+          POSTGRES_PASSWORD: dukkan_ci_password
+          POSTGRES_DB: dukkan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      SQL_HOST: 127.0.0.1
+      SQL_USER: dukkan_test
+      SQL_PASSWORD: dukkan_ci_password
+      SQL_DB_NAME: dukkan_test
+      TENANT_SLUG: ci-smoke
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Run PostgreSQL contract & dual-mode adapter tests
+        run: npm run test:pg && node --test test/hardening-upgrades.test.js
+
+  e2e-browser:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Playwright Chromium browser (CI only)
+        run: npx playwright install --with-deps chromium
+
+      - name: Start server and run all browser E2E specs
+        env:
+          PORT: '3000'
+          HOST: '127.0.0.1'
+          DATA_DIR: /tmp/dukkan-pw-data
+          TRUST_PROXY: 'false'
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_OWNER_PASS: Playwright-CI-Strong-2026
+        run: npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            test-results/
+            playwright-report/
+            /tmp/dukkan-server.log
+          retention-days: 7
