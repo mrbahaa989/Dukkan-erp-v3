@@ -239,13 +239,6 @@ export function createAuthRoutesHandler({
       }
     }
 
-    if (p === '/api/logout' && method === 'POST') {
-      const revoked = revokeServerSession(data.sessions, parseCookies(req.headers.cookie).dukkan_session);
-      if (revoked) flush();
-      send(res, 200, { ok: true }, { 'set-cookie': cookie(req, 'dukkan_session', '', 0, '/', env) });
-      return true;
-    }
-
     if (p.startsWith('/api/') && method !== 'GET' && method !== 'HEAD' && req.headers.origin) {
       let sameOrigin = false;
       try {
@@ -260,6 +253,13 @@ export function createAuthRoutesHandler({
         send(res, 403, { error: 'Cross-origin request refused' });
         return true;
       }
+    }
+
+    if (p === '/api/logout' && method === 'POST') {
+      const revoked = revokeServerSession(data.sessions, parseCookies(req.headers.cookie).dukkan_session);
+      if (revoked) flush();
+      send(res, 200, { ok: true }, { 'set-cookie': cookie(req, 'dukkan_session', '', 0, '/', env) });
+      return true;
     }
 
     if (p === '/api/sync/pair/claim' && method === 'POST') {

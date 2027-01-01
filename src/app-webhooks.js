@@ -23,7 +23,10 @@ export function createWebhookHandler({
       const mode = url.searchParams.get('hub.mode');
       const token = url.searchParams.get('hub.verify_token');
       const challenge = url.searchParams.get('hub.challenge');
-      if (mode === 'subscribe' && env.WHATSAPP_VERIFY_TOKEN && token === env.WHATSAPP_VERIFY_TOKEN && challenge) {
+      const given = Buffer.from(String(token || ''), 'utf8');
+      const want = Buffer.from(String(env.WHATSAPP_VERIFY_TOKEN || ''), 'utf8');
+      const tokenOk = want.length > 0 && given.length === want.length && crypto.timingSafeEqual(given, want);
+      if (mode === 'subscribe' && tokenOk && challenge) {
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
         res.end(challenge);
         return true;
@@ -90,8 +93,8 @@ export function createWebhookHandler({
         return true;
       }
       const key = Buffer.from(String(req.headers['x-hook-key'] || url.searchParams.get('key') || ''));
-      const want = Buffer.from(data.settings.hookKey);
-      if (key.length !== want.length || !crypto.timingSafeEqual(key, want)) {
+      const want = Buffer.from(String(data.settings.hookKey || ''));
+      if (!want.length || key.length !== want.length || !crypto.timingSafeEqual(key, want)) {
         hookLimiter.record(hookIp);
         send(res, 403, { error: 'bad_key' });
         return true;
